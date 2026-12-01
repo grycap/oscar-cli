@@ -329,3 +329,29 @@ func TestServiceRunCommandInputValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestServiceRunRaw(t *testing.T) {
+	const payload = "%PDF-1.7\n\xff\x00"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil || string(body) != payload || r.Header.Get("Content-Type") != "application/pdf" {
+			t.Errorf("unexpected request: %q, %v, %v", body, r.Header.Get("Content-Type"), err)
+		}
+		_, _ = io.WriteString(w, "QUJD")
+	}))
+	defer server.Close()
+	conf := writeConfigFile(t, "local", server.URL)
+	input := filepath.Join(t.TempDir(), "input.pdf")
+	if err := os.WriteFile(input, []byte(payload), 0600); err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(t.TempDir(), "result.md")
+	_, _, err := runCommand(t, "service", "--config", conf, "run", "anydoc-http", "-c", "local", "-e", server.URL, "-t", "test-token", "--raw", "-H", "Content-Type:application/pdf", "-f", input, "-o", output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(output)
+	if err != nil || string(got) != "QUJD" {
+		t.Fatalf("raw response: %q, %v", got, err)
+	}
+}

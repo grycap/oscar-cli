@@ -74,12 +74,14 @@ func ReadFDL(path string) (fdl *FDL, err error) {
 	for _, element := range fdl.Functions.Oscar {
 		for clusterID, svc := range element {
 			// Embed script
-			scriptPath := getScriptPath(svc.Script, path)
-			script, err := os.ReadFile(scriptPath)
-			if err != nil {
-				return fdl, fmt.Errorf("cannot load the script \"%s\" of service \"%s\", please check the path", scriptPath, svc.Name)
+			if svc.Script != "" || svc.Synchronous.Mode != types.SynchronousHTTP {
+				scriptPath := getScriptPath(svc.Script, path)
+				script, err := os.ReadFile(scriptPath)
+				if err != nil {
+					return fdl, fmt.Errorf("cannot load the script \"%s\" of service \"%s\", please check the path", scriptPath, svc.Name)
+				}
+				svc.Script = string(script)
 			}
-			svc.Script = string(script)
 
 			// Set ClusterID
 			svc.ClusterID = clusterID

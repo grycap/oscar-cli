@@ -239,3 +239,18 @@ func TestRunServiceWithProvidedToken(t *testing.T) {
 		t.Fatalf("expected response OK, got %q", respParse)
 	}
 }
+
+func TestReadFDLNativeHTTPWithoutScript(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fdl.yaml")
+	if err := os.WriteFile(path, []byte("functions:\n  oscar:\n    - local:\n        name: anydoc-http\n        synchronous:\n          mode: http\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	fdl, err := ReadFDL(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := fdl.Functions.Oscar[0]["local"]
+	if svc.Synchronous.Mode != "http" || svc.Script != "" || svc.ClusterID != "local" {
+		t.Fatalf("unexpected HTTP service definition: %+v", svc)
+	}
+}

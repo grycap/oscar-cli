@@ -381,6 +381,7 @@ Aliases:
 Flags:
   -c, --cluster string      set the cluster
       --decode-output       decode the last base64-encoded line in the response and ignore logs
+      --raw                 send input and return output verbatim without base64 processing
   -e, --endpoint string     endpoint of a non registered cluster
   -f, --file-input string   input file for the request
   -H, --header string       header on service invocation (e.g. "Content-Type:application/json")
@@ -393,6 +394,14 @@ Flags:
 Global Flags:
       --config string   set the location of the config file (YAML or JSON)
 ```
+
+For a native HTTP service, use `--raw` to send the original bytes and receive
+the response unchanged. Set the media type expected by the service, for example:
+
+```sh
+oscar-cli service run anydoc-http --raw -f document.pdf -H 'Content-Type:application/pdf' -o document.md
+```
+
 
 Examples:
 ```
