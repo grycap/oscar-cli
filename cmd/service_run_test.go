@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -333,6 +334,16 @@ func TestServiceRunCommandInputValidation(t *testing.T) {
 func TestServiceRunRaw(t *testing.T) {
 	const payload = "%PDF-1.7\n\xff\x00"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		length := r.Header.Get("Content-Length")
+		if length == "" {
+			http.Error(w, "Content-Length is required", http.StatusLengthRequired)
+			return
+		}
+		if length != strconv.Itoa(len(payload)) {
+			t.Errorf("unexpected Content-Length: got %q, want %d", length, len(payload))
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		body, err := io.ReadAll(r.Body)
 		if err != nil || string(body) != payload || r.Header.Get("Content-Type") != "application/pdf" {
 			t.Errorf("unexpected request: %q, %v, %v", body, r.Header.Get("Content-Type"), err)
