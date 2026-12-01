@@ -74,12 +74,14 @@ func ReadFDL(path string) (fdl *FDL, err error) {
 	for _, element := range fdl.Functions.Oscar {
 		for clusterID, svc := range element {
 			// Embed script
-			scriptPath := getScriptPath(svc.Script, path)
-			script, err := os.ReadFile(scriptPath)
-			if err != nil {
-				return fdl, fmt.Errorf("cannot load the script \"%s\" of service \"%s\", please check the path", scriptPath, svc.Name)
+			if svc.Script != "" || svc.Synchronous.Mode != types.SynchronousHTTP {
+				scriptPath := getScriptPath(svc.Script, path)
+				script, err := os.ReadFile(scriptPath)
+				if err != nil {
+					return fdl, fmt.Errorf("cannot load the script \"%s\" of service \"%s\", please check the path", scriptPath, svc.Name)
+				}
+				svc.Script = string(script)
 			}
-			svc.Script = string(script)
 
 			// Set ClusterID
 			svc.ClusterID = clusterID
@@ -287,6 +289,27 @@ func RunService(c *cluster.Cluster, name string, token string, endpoint string, 
 	runServiceURL.Path = path.Join(runServiceURL.Path, runPath, name)
 	// Make the request
 	req, err := http.NewRequest(http.MethodPost, runServiceURL.String(), input)
+	if err != nil {
+		return nil, cluster.ErrMakingRequest
+	}
+	// Raw file uploads can use a fixed length without buffering the body.
+	if file, ok := input.(*os.File); ok {
+		info, err := file.Stat()
+		if err != nil {
+			return nil, fmt.Errorf("checking input file size: %w", err)
+		}
+		if info.Mode().IsRegular() {
+			offset, err := file.Seek(0, io.SeekCurrent)
+			if err != nil {
+				return nil, fmt.Errorf("checking input file position: %w", err)
+			}
+			req.ContentLength = max(0, info.Size()-offset)
+			if req.ContentLength == 0 {
+				defer file.Close()
+				req.Body = http.NoBody
+			}
+		}
+	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -297,10 +320,6 @@ func RunService(c *cluster.Cluster, name string, token string, endpoint string, 
 		}
 
 	}
-	if err != nil {
-		return nil, cluster.ErrMakingRequest
-	}
-
 	res, err := client.Do(req)
 
 	if err != nil {

@@ -73,33 +73,45 @@ func serviceRunFunc(cmd *cobra.Command, args []string) error {
 	if inputFile != "" {
 		// Open the file
 		file, err := os.Open(inputFile)
-		defer file.Close()
 		if err != nil {
 			return fmt.Errorf("unable to read the file \"%s\"", inputFile)
 		}
+		defer file.Close()
 		// Set the file as the inputReader
 		inputReader = file
 	}
 
-	// Make pipe to encode file stream
-	reader, writer := io.Pipe()
-	encoder := base64.NewEncoder(base64.StdEncoding, writer)
+	raw, _ := cmd.Flags().GetBool("raw")
+	if !raw {
+		// Make pipe to encode file stream
+		reader, writer := io.Pipe()
+		encoder := base64.NewEncoder(base64.StdEncoding, writer)
 
-	// Copy the file to the encoder in a goroutine to avoid blocking the execution
-	go func() {
-		_, err := io.Copy(encoder, inputReader)
-		encoder.Close()
-		if err != nil {
-			writer.CloseWithError(err)
-		}
-		writer.Close()
-	}()
+		// Copy the file to the encoder in a goroutine to avoid blocking the execution
+		go func(source io.Reader) {
+			_, err := io.Copy(encoder, source)
+			encoder.Close()
+			if err != nil {
+				writer.CloseWithError(err)
+			}
+			writer.Close()
+		}(inputReader)
+		defer reader.Close()
+		inputReader = reader
+	}
 	// Make the request
-	resBody, err := service.RunService(conf.Oscar[cluster], args[0], token, endpoint, reader, header)
+	resBody, err := service.RunService(conf.Oscar[cluster], args[0], token, endpoint, inputReader, header)
 	if err != nil {
 		return err
 	}
 	defer resBody.Close()
+	if raw {
+		if outputFile == "" {
+			_, err := io.Copy(cmd.OutOrStdout(), resBody)
+			return err
+		}
+		return writeServiceRunOutput(outputFile, resBody)
+	}
 
 	// Create temp file to store the result body
 	tmpfile, err := ioutil.TempFile("", "")
@@ -240,6 +252,9 @@ func makeServiceRunCmd() *cobra.Command {
 	serviceRunCmd.Flags().StringP("output", "o", "", "file path to store the output")
 	serviceRunCmd.Flags().StringP("header", "H", "", "header on service invocation")
 	serviceRunCmd.Flags().Bool("decode-output", false, "decode the last base64-encoded line in the response and ignore logs")
+
+	serviceRunCmd.Flags().Bool("raw", false, "send input and return output verbatim without base64 processing")
+	serviceRunCmd.MarkFlagsMutuallyExclusive("raw", "decode-output")
 
 	return serviceRunCmd
 }
