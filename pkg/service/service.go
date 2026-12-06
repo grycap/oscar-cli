@@ -265,7 +265,10 @@ func ApplyService(svc *types.Service, c *cluster.Cluster, method string) error {
 func RunService(c *cluster.Cluster, name string, token string, endpoint string, input io.Reader, header string) (responseBody io.ReadCloser, err error) {
 	client := &http.Client{Timeout: time.Second * runServiceTimeoutSeconds}
 	if token == "" {
-		client, _ = c.GetClientSafe(runServiceTimeoutSeconds)
+		client, err = c.GetClientSafe(runServiceTimeoutSeconds)
+		if err != nil {
+			return nil, err
+		}
 		if reflect.TypeOf(client.Transport).String() == cluster.BASIC_AUTH {
 			svc, err := GetService(c, name)
 			if err != nil {
@@ -337,7 +340,10 @@ func RunService(c *cluster.Cluster, name string, token string, endpoint string, 
 func JobService(c *cluster.Cluster, name string, token string, endpoint string, input io.Reader) (responseBody io.ReadCloser, err error) {
 	client := http.DefaultClient
 	if token == "" {
-		client, _ = c.GetClientSafe()
+		client, err = c.GetClientSafe()
+		if err != nil {
+			return nil, err
+		}
 		if reflect.TypeOf(client.Transport).String() == "*cluster.basicAuthRoundTripper" {
 			svc, err := GetService(c, name)
 			if err != nil {
